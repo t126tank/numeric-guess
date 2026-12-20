@@ -1,0 +1,22 @@
+import { GoogleGenAI } from '@google/genai';
+
+// Vercel Function: keeps GEMINI_API_KEY on the server.
+export async function POST(request: Request) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return Response.json({ error: 'GEMINI_API_KEY is not set' }, { status: 500 });
+
+  const body = await request.json().catch(() => null);
+  const { target, min, max } = body ?? {};
+  if (![target, min, max].every((n) => typeof n === 'number' && Number.isFinite(n))) {
+    return Response.json({ error: 'target, min and max must be finite numbers' }, { status: 400 });
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const response = await ai.models.generateContent({
+    model: 'gemini-3-flash-preview',
+    contents: `Analyze these numbers: Target: ${target}, Min bound: ${min}, Max bound: ${max}.
+        Provide a short, fascinating mathematical or historical paragraph about these specific numbers.
+        Focus on their relationship or individual properties. Keep it under 100 words.`,
+  });
+  return Response.json({ text: response.text ?? '' });
+}
