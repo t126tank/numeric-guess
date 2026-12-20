@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       model: 'gemini-3-flash-preview',
       contents: `Analyze these numbers: Target: ${target}, Min bound: ${min}, Max bound: ${max}.
         Provide a short, fascinating mathematical or historical paragraph about these specific numbers.
-        Focus on their relationship or individual properties. Keep it under 100 words.`,
+        Focus on their relationship or individual properties. Keep it under 100 words. Reply in plain text without Markdown.`,
     });
     return Response.json({ text: response.text ?? '' });
   } catch (error) {
