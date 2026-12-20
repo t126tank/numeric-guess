@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GoogleGenAI } from "@google/genai";
 
 const App = () => {
   const [targetNum, setTargetNum] = useState<string>('3.1415');
@@ -41,18 +40,17 @@ const App = () => {
     };
 
     try {
-      // Created per click so a missing key only fails the AI insight, not the whole page.
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
-        contents: `Analyze these numbers: Target: ${f}, Min bound: ${min}, Max bound: ${max}. 
-        Provide a short, fascinating mathematical or historical paragraph about these specific numbers. 
-        Focus on their relationship or individual properties. Keep it under 100 words.`,
+      const res = await fetch('/api/insight', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: f, min, max }),
       });
+      if (!res.ok) throw new Error(`Insight API ${res.status}: ${await res.text()}`);
+      const data = await res.json();
 
       setResult({
         math: mathStats,
-        aiInsight: response.text || "No insight available."
+        aiInsight: data.text || "No insight available."
       });
     } catch (error) {
       console.error("AI Analysis failed:", error);
