@@ -11,7 +11,8 @@ export async function POST(request: Request) {
     return Response.json({ error: 'target, min and max must be finite numbers' }, { status: 400 });
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  // SDK 3 defaults to the v1 API, which lacks preview models such as gemini-3-flash-preview.
+  const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
