@@ -2,9 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GoogleGenAI } from "@google/genai";
 
-// Initialize Gemini
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-
 const App = () => {
   const [targetNum, setTargetNum] = useState<string>('3.1415');
   const [intA, setIntA] = useState<string>('47000');
@@ -44,6 +41,8 @@ const App = () => {
     };
 
     try {
+      // Created per click so a missing key only fails the AI insight, not the whole page.
+      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
       const response = await ai.models.generateContent({
         model: 'gemini-3-flash-preview',
         contents: `Analyze these numbers: Target: ${f}, Min bound: ${min}, Max bound: ${max}. 
