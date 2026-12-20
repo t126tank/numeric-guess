@@ -10,11 +10,14 @@ View your app in AI Studio: https://ai.studio/apps/drive/1xrFraFeVZ67-l0qbK9f9KY
 
 ## Run Locally
 
-**Prerequisites:**  Node.js
+**Prerequisites:** Node.js `^20.19.0 || >=22.12.0`
 
+1. Install dependencies: `npm install`
+2. Put `GEMINI_API_KEY=...` in `.env.local` (read only by the server function, never sent to the browser).
+3. Run the app with its API: `npx vercel dev`
+   (`npm run dev` serves only the frontend; the AI insight then shows its offline message.)
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Deploy
+
+Deployed on Vercel. `api/insight.ts` is a Vercel Function that calls Gemini, so set
+`GEMINI_API_KEY` in the Vercel project's Environment Variables.
