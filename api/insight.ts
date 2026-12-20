@@ -12,11 +12,17 @@ export async function POST(request: Request) {
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const response = await ai.models.generateContent({
-    model: 'gemini-3-flash-preview',
-    contents: `Analyze these numbers: Target: ${target}, Min bound: ${min}, Max bound: ${max}.
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: `Analyze these numbers: Target: ${target}, Min bound: ${min}, Max bound: ${max}.
         Provide a short, fascinating mathematical or historical paragraph about these specific numbers.
         Focus on their relationship or individual properties. Keep it under 100 words.`,
-  });
-  return Response.json({ text: response.text ?? '' });
+    });
+    return Response.json({ text: response.text ?? '' });
+  } catch (error) {
+    // Gemini errors carry status and reason, not the key; surface them so failures are diagnosable.
+    console.error('Gemini call failed:', error);
+    return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
+  }
 }
