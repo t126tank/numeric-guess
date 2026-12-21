@@ -10,7 +10,7 @@ delete process.env.ACCESS_ANSWERS;
 assert.equal((await post(auth.POST, { answer: 'apple' })).status, 401);
 
 process.env.ACCESS_ANSWERS = 'apple,苹果';
-for (const ok of ['apple', 'apple', ' apple ', '苹果']) assert.equal((await post(auth.POST, { answer: ok })).status, 200, ok);
+for (const ok of ['apple', 'ApPle', ' APPLE ', '苹果']) assert.equal((await post(auth.POST, { answer: ok })).status, 200, ok);
 for (const bad of ['beijing', '', 'dalia', 123, null]) assert.equal((await post(auth.POST, { answer: bad })).status, 401, String(bad));
 
 const res = await post(auth.POST, { answer: '苹果' });
