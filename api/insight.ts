@@ -1,7 +1,9 @@
 import { GoogleGenAI } from '@google/genai';
+import { isAuthorized } from './_auth.js';
 
 // Vercel Function: keeps GEMINI_API_KEY on the server.
 export async function POST(request: Request) {
+  if (!isAuthorized(request)) return Response.json({ error: 'unauthorized' }, { status: 401 });
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return Response.json({ error: 'GEMINI_API_KEY is not set' }, { status: 500 });
 
@@ -18,7 +20,10 @@ export async function POST(request: Request) {
       model: 'gemini-3-flash-preview',
       contents: `Analyze these numbers: Target: ${target}, Min bound: ${min}, Max bound: ${max}.
         Provide a short, fascinating mathematical or historical paragraph about these specific numbers.
-        Focus on their relationship or individual properties. Keep it under 100 words. Reply in plain text without Markdown.`,
+        Focus on their relationship or individual properties. Keep it under 100 words.
+        Write the same paragraph in three languages, in this order: Chinese, English, Japanese.
+        Separate the three versions with a blank line and do not add language labels.
+        Reply in plain text without Markdown.`,
     });
     return Response.json({ text: response.text ?? '' });
   } catch (error) {
