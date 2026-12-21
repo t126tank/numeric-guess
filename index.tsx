@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 
-// Access gate: the answer is checked only on the server (api/auth.ts), never shipped to the browser.
+// 访问验证：答案只在服务器端（api/auth.ts）校验，不会下发到浏览器。
 const AccessGate = ({ onPass }: { onPass: () => void }) => {
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
@@ -51,13 +51,101 @@ const AccessGate = ({ onPass }: { onPass: () => void }) => {
   );
 };
 
+type PayOrder = { id: string; amount: string; status: 'new' | 'claimed' | 'paid'; expiresAt: number };
+const ORDER_KEY = 'payOrderId';
+
+// 付款解锁 AI 洞察：扫经营收款码按精确金额付款，后台（/admin）人工确认后自动解锁。
+const PayPanel = ({ onPaid }: { onPaid: () => void }) => {
+  const [order, setOrder] = useState<PayOrder | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [qrMissing, setQrMissing] = useState(false);
+
+  const call = async (url: string, method = 'GET'): Promise<PayOrder> => {
+    const res = await fetch(url, { method });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || `请求失败（${res.status}）`), { status: res.status });
+    return data;
+  };
+
+  // 有订单且未付款时每 3 秒查询一次；确认收款后服务器下发已付款 Cookie。
+  useEffect(() => {
+    const id = order?.id ?? localStorage.getItem(ORDER_KEY);
+    if (!id || order?.status === 'paid') return;
+    const poll = () => call(`/api/orders?id=${id}`).then((o) => {
+      setOrder(o);
+      if (o.status === 'paid') { localStorage.removeItem(ORDER_KEY); onPaid(); }
+    }).catch((e) => {
+      if (e.status === 404) { localStorage.removeItem(ORDER_KEY); setOrder(null); }
+    });
+    poll();
+    const timer = setInterval(poll, 3000);
+    return () => clearInterval(timer);
+  }, [order?.id, order?.status]);
+
+  const buy = async () => {
+    setBusy(true); setError('');
+    try {
+      const o = await call('/api/orders', 'POST');
+      localStorage.setItem(ORDER_KEY, o.id);
+      setOrder(o);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const claim = async () => {
+    if (!order) return;
+    try { setOrder(await call(`/api/orders?id=${order.id}`, 'POST')); } catch (e) { setError((e as Error).message); }
+  };
+
+  if (!order) {
+    return (
+      <div className="space-y-3">
+        <p className="text-slate-300">AI 洞察需付费解锁，一次付款 30 天内有效。</p>
+        {error && <p role="alert" className="text-rose-400 text-sm">{error}</p>}
+        <button onClick={buy} disabled={busy} className="px-6 py-3 rounded-xl font-bold bg-gradient-to-r from-violet-600 to-indigo-600 disabled:opacity-50">
+          {busy ? '下单中…' : '付款解锁 AI 洞察'}
+        </button>
+      </div>
+    );
+  }
+
+  if (order.status === 'new' && Date.now() > order.expiresAt) {
+    return (
+      <div className="space-y-3">
+        <p className="text-slate-300">订单已过期。</p>
+        <button onClick={() => { localStorage.removeItem(ORDER_KEY); setOrder(null); }} className="px-6 py-3 rounded-xl font-bold bg-slate-700">重新下单</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 text-center">
+      <p className="text-slate-300">请用支付宝或微信扫码，<b>务必输入以下金额</b>：</p>
+      <p className="text-3xl font-bold text-rose-400 mono">¥ {order.amount}</p>
+      {qrMissing
+        ? <p className="text-rose-400 text-sm">收款码尚未上传，请联系站长。</p>
+        : <img src="/api/qr" alt="经营收款码" onError={() => setQrMissing(true)} className="w-60 h-60 mx-auto object-contain bg-white rounded-xl" />}
+      <p className="text-slate-500 text-sm">金额不对将无法对账。订单 10 分钟内有效。</p>
+      {error && <p role="alert" className="text-rose-400 text-sm">{error}</p>}
+      {order.status === 'claimed'
+        ? <p role="status" className="text-slate-300">已收到你的付款通知，等待确认中，本区域会自动刷新…</p>
+        : <button onClick={claim} className="px-6 py-3 rounded-xl font-bold bg-gradient-to-r from-violet-600 to-indigo-600">我已付款</button>}
+    </div>
+  );
+};
+
 const App = () => {
-  // null = still asking the server whether this browser holds a valid access cookie.
+  // null = 正在向服务器确认该浏览器是否持有有效的访问 Cookie。
   const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [paid, setPaid] = useState(false);
   useEffect(() => {
     fetch('/api/auth')
       .then((res) => (res.ok ? res.json() : { authorized: false }))
-      .then((data) => setAuthorized(Boolean(data.authorized)))
+      .then((data) => { setAuthorized(Boolean(data.authorized)); setPaid(Boolean(data.paid)); })
       .catch(() => setAuthorized(false));
   }, []);
   const [targetNum, setTargetNum] = useState<string>('3.1415');
@@ -66,8 +154,31 @@ const App = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [result, setResult] = useState<{
     math: any;
-    aiInsight: string;
+    aiInsight: string | null; // null = 尚未付款，显示付款面板
   } | null>(null);
+
+  const fetchInsight = async (target: number, min: number, max: number): Promise<string> => {
+    try {
+      const res = await fetch('/api/insight', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target, min, max }),
+      });
+      if (!res.ok) throw new Error(`洞察接口 ${res.status}：${await res.text()}`);
+      const data = await res.json();
+      return data.text || '暂无洞察。';
+    } catch (error) {
+      console.error('AI 分析失败：', error);
+      return '数字今天有点害羞。数学上的协同依然存在，但 AI 洞察暂时离线。';
+    }
+  };
+
+  // 付款确认后，为当前结果补上 AI 洞察。
+  useEffect(() => {
+    if (!paid || !result || result.aiInsight !== null) return;
+    const { math } = result;
+    fetchInsight(math.target, math.min, math.max).then((aiInsight) => setResult((r) => (r && r.math === math ? { ...r, aiInsight } : r)));
+  }, [paid, result]);
 
   const performAnalysis = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +189,7 @@ const App = () => {
     const b = parseInt(intB);
 
     if (isNaN(f) || isNaN(a) || isNaN(b)) {
-      alert("Please ensure all inputs are valid numbers.");
+      alert('请确保所有输入都是有效数字。');
       setLoading(false);
       return;
     }
@@ -94,31 +205,13 @@ const App = () => {
       min,
       max,
       range: max - min,
+      target: f,
       isInteger: Number.isInteger(f)
     };
 
-    try {
-      const res = await fetch('/api/insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target: f, min, max }),
-      });
-      if (!res.ok) throw new Error(`Insight API ${res.status}: ${await res.text()}`);
-      const data = await res.json();
-
-      setResult({
-        math: mathStats,
-        aiInsight: data.text || "No insight available."
-      });
-    } catch (error) {
-      console.error("AI Analysis failed:", error);
-      setResult({
-        math: mathStats,
-        aiInsight: "The numbers are shy today. Mathematical synergy is present, but AI insight is currently offline."
-      });
-    } finally {
-      setLoading(false);
-    }
+    const aiInsight = paid ? await fetchInsight(f, min, max) : null;
+    setResult({ math: mathStats, aiInsight });
+    setLoading(false);
   };
 
   if (authorized === null) return null;
@@ -128,30 +221,30 @@ const App = () => {
     <div className="container mx-auto px-4 py-12 max-w-4xl">
       <header className="mb-12 text-center">
         <h1 className="text-4xl md:text-5xl font-bold mb-4 bg-clip-text text-transparent bg-gradient-to-r from-violet-400 to-indigo-300">
-          Synergy Engine
+          数字协同引擎
         </h1>
-        <p className="text-slate-400 text-lg">Explore the relationship between your values and constraints.</p>
+        <p className="text-slate-400 text-lg">探索你的数值与约束之间的关系。</p>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-        {/* Input Controls */}
+        {/* 输入区 */}
         <div className="md:col-span-5">
           <form onSubmit={performAnalysis} className="glass p-8 space-y-6">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Target Float Value</label>
+              <label className="block text-xs font-semibold tracking-wider text-slate-500 mb-2">目标浮点值</label>
               <input 
                 type="number" 
                 step="any"
                 value={targetNum}
                 onChange={(e) => setTargetNum(e.target.value)}
                 className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-lg mono input-glow text-violet-300"
-                placeholder="e.g. 42.75"
+                placeholder="例如 42.75"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Bound Alpha</label>
+                <label className="block text-xs font-semibold tracking-wider text-slate-500 mb-2">边界 α</label>
                 <input 
                   type="number" 
                   step="1"
@@ -162,7 +255,7 @@ const App = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Bound Omega</label>
+                <label className="block text-xs font-semibold tracking-wider text-slate-500 mb-2">边界 Ω</label>
                 <input 
                   type="number" 
                   step="1"
@@ -189,22 +282,22 @@ const App = () => {
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
-                  Processing...
+                  处理中…
                 </span>
-              ) : "Analyze Synergy"}
+              ) : '分析协同'}
             </button>
           </form>
         </div>
 
-        {/* Results Panel */}
+        {/* 结果区 */}
         <div className="md:col-span-7">
           {result ? (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <div className="glass p-8 shimmer-bg">
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-bold text-indigo-300 uppercase tracking-widest">Mathematical Status</h2>
+                  <h2 className="text-xl font-bold text-indigo-300 uppercase tracking-widest">数学状态</h2>
                   <span className={`px-3 py-1 rounded-full text-xs font-bold ${result.math.isInside ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                    {result.math.isInside ? 'INTERNALIZED' : 'EXTERNALIZED'}
+                    {result.math.isInside ? '区间内' : '区间外'}
                   </span>
                 </div>
 
@@ -217,19 +310,19 @@ const App = () => {
                   </div>
                   <div className="flex justify-between text-xs mono text-slate-500">
                     <span>{result.math.min}</span>
-                    <span>{result.math.progress}% position</span>
+                    <span>位置 {result.math.progress}%</span>
                     <span>{result.math.max}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 mt-8">
                   <div className="p-4 rounded-xl bg-slate-900/40 border border-slate-800">
-                    <p className="text-xs text-slate-500 mb-1">Range Breadth</p>
+                    <p className="text-xs text-slate-500 mb-1">区间宽度</p>
                     <p className="text-xl mono">{result.math.range}</p>
                   </div>
                   <div className="p-4 rounded-xl bg-slate-900/40 border border-slate-800">
-                    <p className="text-xs text-slate-500 mb-1">Float Status</p>
-                    <p className="text-xl mono">{result.math.isInteger ? 'Integer' : 'Rational'}</p>
+                    <p className="text-xs text-slate-500 mb-1">数值类型</p>
+                    <p className="text-xl mono">{result.math.isInteger ? '整数' : '有理数'}</p>
                   </div>
                 </div>
               </div>
@@ -239,11 +332,11 @@ const App = () => {
                   <svg className="w-5 h-5 text-violet-400" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-3a1 1 0 00-.867.5 1 1 0 11-1.731-1A3 3 0 0113 8a3.001 3.001 0 01-2 2.83V11a1 1 0 11-2 0v-1a1 1 0 011-1 1 1 0 100-2zm0 8a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
                   </svg>
-                  AI Synergy Insight
+                  AI 协同洞察
                 </h3>
-                <p className="text-slate-300 leading-relaxed italic whitespace-pre-line">
-                  "{result.aiInsight}"
-                </p>
+                {result.aiInsight === null
+                  ? <PayPanel onPaid={() => setPaid(true)} />
+                  : <p className="text-slate-300 leading-relaxed italic whitespace-pre-line">"{result.aiInsight}"</p>}
               </div>
             </div>
           ) : (
@@ -253,15 +346,15 @@ const App = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                 </svg>
               </div>
-              <p className="text-lg">Awaiting input parameters...</p>
-              <p className="text-sm mt-2">Enter your values to unlock mathematical resonance data.</p>
+              <p className="text-lg">等待输入参数…</p>
+              <p className="text-sm mt-2">输入数值，解锁数学共振数据。</p>
             </div>
           )}
         </div>
       </div>
 
       <footer className="mt-16 text-center text-slate-600 text-xs">
-        <p>Built with Gemini 3 Flash & High Precision Computational Logic</p>
+        <p>由 Gemini 3 Flash 与高精度计算逻辑驱动</p>
       </footer>
     </div>
   );

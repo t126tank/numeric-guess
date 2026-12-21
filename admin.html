@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>收款确认后台</title>
+  <style>
+    body { font: 15px/1.6 system-ui, sans-serif; max-width: 720px; margin: 30px auto; padding: 0 16px; color: #222; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { padding: 8px; border-bottom: 1px solid #eee; text-align: left; }
+    button { padding: 4px 12px; cursor: pointer; }
+    .claimed { background: #fff7e6; }
+  </style>
+</head>
+<body>
+  <h1>收款确认后台</h1>
+  <p>核对支付宝或微信确实到账后，再点“确认收款”。黄色行表示客户已声明付款。</p>
+  <table>
+    <thead><tr><th>下单时间</th><th>金额</th><th>状态</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <script type="module">
+    // 管理口令只保存在本标签页的 sessionStorage 中，关闭标签页即清除。
+    let token = sessionStorage.getItem('adminToken') || prompt('管理口令') || '';
+    sessionStorage.setItem('adminToken', token);
+    const NAMES = { new: '待付款', claimed: '客户说已付款', paid: '已确认' };
+    const headers = () => ({ 'x-admin-token': token });
+
+    async function load() {
+      const r = await fetch('/api/admin', { headers: headers() });
+      if (r.status === 401) { sessionStorage.removeItem('adminToken'); alert('口令不对'); return location.reload(); }
+      if (!r.ok) return;
+      const rows = document.getElementById('rows');
+      rows.replaceChildren();
+      for (const o of await r.json()) {
+        const tr = document.createElement('tr');
+        if (o.status === 'claimed') tr.className = 'claimed';
+        for (const text of [new Date(o.createdAt).toLocaleString('zh-CN'), '¥ ' + o.amount, NAMES[o.status] + (o.expired ? '（已过期）' : '')]) {
+          const td = document.createElement('td'); td.textContent = text; tr.appendChild(td);
+        }
+        const td = document.createElement('td');
+        if (o.status !== 'paid') {
+          const b = document.createElement('button');
+          b.textContent = '确认收款';
+          b.onclick = async () => {
+            if (!confirm('确认已收到 ¥' + o.amount + '？')) return;
+            await fetch('/api/admin?id=' + o.id, { method: 'POST', headers: headers() });
+            load();
+          };
+          td.appendChild(b);
+        }
+        tr.appendChild(td);
+        rows.appendChild(tr);
+      }
+    }
+    load();
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 {
-  "description": "A high-end numerical analysis dashboard using Gemini to find patterns between user-defined values and bounds.",
+  "description": "高端数值分析面板：用 Gemini 发现用户输入的数值与边界之间的规律。",
   "requestFramePermissions": [],
-  "name": "Synergy Engine"
+  "name": "数字协同引擎"
 }
