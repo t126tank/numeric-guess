@@ -7,16 +7,16 @@ const post = (fn: any, body: unknown, cookie = '') =>
 
 // Not configured: fail closed.
 delete process.env.ACCESS_ANSWERS;
-assert.equal((await post(auth.POST, { answer: 'dalian' })).status, 401);
+assert.equal((await post(auth.POST, { answer: 'apple' })).status, 401);
 
-process.env.ACCESS_ANSWERS = 'dalian,大连';
-for (const ok of ['dalian', 'DaLian', ' DALIAN ', '大连']) assert.equal((await post(auth.POST, { answer: ok })).status, 200, ok);
+process.env.ACCESS_ANSWERS = 'apple,苹果';
+for (const ok of ['apple', 'ApPle', ' APPLE ', '苹果']) assert.equal((await post(auth.POST, { answer: ok })).status, 200, ok);
 for (const bad of ['beijing', '', 'dalia', 123, null]) assert.equal((await post(auth.POST, { answer: bad })).status, 401, String(bad));
 
-const res = await post(auth.POST, { answer: '大连' });
+const res = await post(auth.POST, { answer: '苹果' });
 const setCookie = res.headers.get('set-cookie')!;
 assert.match(setCookie, /HttpOnly/); assert.match(setCookie, /Secure/);
-assert.ok(!setCookie.includes('dalian') && !setCookie.includes('大连'), 'cookie must not leak the answer');
+assert.ok(!setCookie.includes('apple') && !setCookie.includes('苹果'), 'cookie must not leak the answer');
 const cookie = setCookie.split(';')[0];
 
 assert.deepEqual(await (await auth.GET(new Request('https://x', { headers: { cookie } }))).json(), { authorized: true });

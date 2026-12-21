@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 // Files starting with "_" are not exposed as routes by Vercel.
 const COOKIE = 'access';
 
-// ACCESS_ANSWERS: comma-separated accepted answers, e.g. "dalian,大连". Compared case-insensitively.
+// ACCESS_ANSWERS: comma-separated accepted answers, e.g. "apple,苹果". Compared case-insensitively.
 function answers(): string[] {
   return (process.env.ACCESS_ANSWERS ?? '').split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
 }
