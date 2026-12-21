@@ -1,19 +1,21 @@
 import { GoogleGenAI } from '@google/genai';
 import { isAuthorized } from './_auth.js';
+import { hasPaid } from './_orders.js';
 
-// Vercel Function: keeps GEMINI_API_KEY on the server.
+// Vercel Function：GEMINI_API_KEY 只留在服务器端。需同时通过访问验证并完成付款。
 export async function POST(request: Request) {
-  if (!isAuthorized(request)) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  if (!isAuthorized(request)) return Response.json({ error: '未通过访问验证' }, { status: 401 });
+  if (!hasPaid(request)) return Response.json({ error: '请先付款解锁 AI 洞察' }, { status: 402 });
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return Response.json({ error: 'GEMINI_API_KEY is not set' }, { status: 500 });
+  if (!apiKey) return Response.json({ error: '未配置 GEMINI_API_KEY' }, { status: 500 });
 
   const body = await request.json().catch(() => null);
   const { target, min, max } = body ?? {};
   if (![target, min, max].every((n) => typeof n === 'number' && Number.isFinite(n))) {
-    return Response.json({ error: 'target, min and max must be finite numbers' }, { status: 400 });
+    return Response.json({ error: 'target、min、max 必须是有限数字' }, { status: 400 });
   }
 
-  // SDK 3 defaults to the v1 API, which lacks preview models such as gemini-3-flash-preview.
+  // SDK 3 默认使用 v1 API，而 gemini-3-flash-preview 等预览模型只在 v1beta 上提供。
   const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
   try {
     const response = await ai.models.generateContent({
@@ -27,8 +29,8 @@ export async function POST(request: Request) {
     });
     return Response.json({ text: response.text ?? '' });
   } catch (error) {
-    // Gemini errors carry status and reason, not the key; surface them so failures are diagnosable.
-    console.error('Gemini call failed:', error);
+    // Gemini 的报错只含状态和原因、不含密钥；原样返回便于排查。
+    console.error('Gemini 调用失败：', error);
     return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
   }
 }

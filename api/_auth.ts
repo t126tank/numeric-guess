@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
 
-// Files starting with "_" are not exposed as routes by Vercel.
+// 以 "_" 开头的文件不会被 Vercel 当作路由。
 const COOKIE = 'access';
 
-// ACCESS_ANSWERS: comma-separated accepted answers, e.g. "apple,苹果". Compared case-insensitively.
+// ACCESS_ANSWERS：可接受的答案，逗号分隔，例如 "apple,苹果"。比对时不区分大小写。
 function answers(): string[] {
   return (process.env.ACCESS_ANSWERS ?? '').split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
 }
 
-// Token derives from the configured answers, so it is unforgeable without them and rotates when they change.
+// 令牌由答案派生：不知道答案就无法伪造，答案一改旧令牌即失效。
 function token(): string | null {
   const list = answers();
   return list.length ? createHash('sha256').update(`numeric-guess:${list.join(',')}`).digest('hex') : null;
@@ -20,7 +20,7 @@ export function isAnswerCorrect(answer: unknown): boolean {
 
 export function isAuthorized(request: Request): boolean {
   const t = token();
-  if (!t) return false; // fail closed when ACCESS_ANSWERS is not configured
+  if (!t) return false; // 未配置 ACCESS_ANSWERS 时一律拒绝
   const cookies = request.headers.get('cookie') ?? '';
   return cookies.split(';').some((c) => c.trim() === `${COOKIE}=${t}`);
 }
