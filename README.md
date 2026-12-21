@@ -35,7 +35,7 @@ AI Studio 原项目：https://ai.studio/apps/drive/1xrFraFeVZ67-l0qbK9f9KY5F9cL_
 
 修改环境变量后需要 Redeploy 才会生效。
 
-在 Vercel 项目的 Storage → Blob 中，把经营收款码图片以 `qr.png` 为名上传到存储根目录。
+在 Vercel 项目的 Storage → Blob 中，把经营收款码图片以 `qr.png` 为名上传到存储根目录。未上传时付款面板显示示例二维码（`public/dummy-qr.svg`，内容只是一句说明文字），并提示请勿扫码付款。
 
 ## 访问验证与付款流程
 
