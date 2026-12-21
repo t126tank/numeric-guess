@@ -13,7 +13,7 @@ View your app in AI Studio: https://ai.studio/apps/drive/1xrFraFeVZ67-l0qbK9f9KY
 **Prerequisites:** Node.js `^20.19.0 || >=22.12.0`
 
 1. Install dependencies: `npm install`
-2. Put `GEMINI_API_KEY=...` and `ACCESS_ANSWERS=apple,苹果` in `.env.local` (read only by the server functions, never sent to the browser).
+2. Put `GEMINI_API_KEY=...` and `ACCESS_ANSWERS=<answer1>,<answer2>` in `.env.local` (read only by the server functions, never sent to the browser).
 3. Run the app with its API: `npx vercel dev`
    (`npm run dev` serves only the frontend; the AI insight then shows its offline message.)
 
