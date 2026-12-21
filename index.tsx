@@ -1,7 +1,65 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 
+// Access gate: the answer is checked only on the server (api/auth.ts), never shipped to the browser.
+const AccessGate = ({ onPass }: { onPass: () => void }) => {
+  const [answer, setAnswer] = useState('');
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChecking(true);
+    setError('');
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answer }),
+      });
+      if (res.ok) onPass();
+      else setError(res.status === 401 ? '回答不正确，请再试一次。' : `验证失败（${res.status}）`);
+    } catch {
+      setError('网络错误，请稍后再试。');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm px-4">
+      <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="gate-title" className="glass w-full max-w-sm p-8 space-y-5">
+        <h2 id="gate-title" className="text-xl font-bold text-indigo-300">访问验证</h2>
+        <label htmlFor="gate-answer" className="block text-slate-300">喜欢的食物？</label>
+        <input
+          id="gate-answer"
+          autoFocus
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value)}
+          className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-lg input-glow"
+        />
+        {error && <p role="alert" className="text-rose-400 text-sm">{error}</p>}
+        <button
+          type="submit"
+          disabled={checking || !answer.trim()}
+          className="w-full py-3 rounded-xl font-bold bg-gradient-to-r from-violet-600 to-indigo-600 disabled:opacity-50"
+        >
+          {checking ? '验证中…' : '进入'}
+        </button>
+      </form>
+    </div>
+  );
+};
+
 const App = () => {
+  // null = still asking the server whether this browser holds a valid access cookie.
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetch('/api/auth')
+      .then((res) => (res.ok ? res.json() : { authorized: false }))
+      .then((data) => setAuthorized(Boolean(data.authorized)))
+      .catch(() => setAuthorized(false));
+  }, []);
   const [targetNum, setTargetNum] = useState<string>('3.1415');
   const [intA, setIntA] = useState<string>('47000');
   const [intB, setIntB] = useState<string>('53000');
@@ -62,6 +120,9 @@ const App = () => {
       setLoading(false);
     }
   };
+
+  if (authorized === null) return null;
+  if (!authorized) return <AccessGate onPass={() => setAuthorized(true)} />;
 
   return (
     <div className="container mx-auto px-4 py-12 max-w-4xl">
@@ -180,7 +241,7 @@ const App = () => {
                   </svg>
                   AI Synergy Insight
                 </h3>
-                <p className="text-slate-300 leading-relaxed italic">
+                <p className="text-slate-300 leading-relaxed italic whitespace-pre-line">
                   "{result.aiInsight}"
                 </p>
               </div>
