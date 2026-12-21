@@ -231,7 +231,7 @@ const App = () => {
         <div className="md:col-span-5">
           <form onSubmit={performAnalysis} className="glass p-8 space-y-6">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">目标浮点值</label>
+              <label className="block text-xs font-semibold tracking-wider text-slate-500 mb-2">目标浮点值</label>
               <input 
                 type="number" 
                 step="any"
@@ -244,7 +244,7 @@ const App = () => {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">边界 α</label>
+                <label className="block text-xs font-semibold tracking-wider text-slate-500 mb-2">边界 α</label>
                 <input 
                   type="number" 
                   step="1"
@@ -255,7 +255,7 @@ const App = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">边界 Ω</label>
+                <label className="block text-xs font-semibold tracking-wider text-slate-500 mb-2">边界 Ω</label>
                 <input 
                   type="number" 
                   step="1"
