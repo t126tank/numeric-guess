@@ -126,9 +126,9 @@ const PayPanel = ({ onPaid }: { onPaid: () => void }) => {
     <div className="space-y-3 text-center">
       <p className="text-slate-300">请用支付宝或微信扫码，<b>务必输入以下金额</b>：</p>
       <p className="text-3xl font-bold text-rose-400 mono">¥ {order.amount}</p>
-      {qrMissing
-        ? <p className="text-rose-400 text-sm">收款码尚未上传，请联系站长。</p>
-        : <img src="/api/qr" alt="经营收款码" onError={() => setQrMissing(true)} className="w-60 h-60 mx-auto object-contain bg-white rounded-xl" />}
+      {/* 真收款码未上传时显示示例码；示例码内容只是一句说明文字，扫了也无法付款。 */}
+      <img src={qrMissing ? '/dummy-qr.svg' : '/api/qr'} alt={qrMissing ? '示例收款码' : '经营收款码'} onError={() => setQrMissing(true)} className="w-60 h-60 mx-auto object-contain bg-white rounded-xl" />
+      {qrMissing && <p className="text-amber-400 text-sm">示例二维码，仅供演示，请勿扫码付款。</p>}
       <p className="text-slate-500 text-sm">金额不对将无法对账。订单 10 分钟内有效。</p>
       {error && <p role="alert" className="text-rose-400 text-sm">{error}</p>}
       {order.status === 'claimed'
